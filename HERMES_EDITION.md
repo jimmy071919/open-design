@@ -7,6 +7,8 @@
 - 移除 OpenDesign Cloud 登入、註冊、首次設定（onboarding）、額度與邀請介面。
 - 移除專案頁的 AI 對話欄、首頁的提示輸入框，以及設定中的 AI 執行環境、自訂指示、記憶與媒體供應商頁面。
 - 移除檔案檢視器的分享、截圖送入對話與「標記」繪圖工具；保留「註釋」標注。
+- 刪除專案不再等待 Cloud 分享狀態查詢（無 Cloud 時該查詢必定失敗，導致無法刪除）。
+- 移除介面上指向上游 GitHub 專案的連結（右上角星數、隱私橫幅、設定頁發行說明、提示輪播）。
 - 首頁改為專案列表。
 - 新增 `GET /api/projects/:id/comments?status=&path=`，跨對話列出專案標注。
 - MCP 新增 `list_comments`、`update_comment`（`commentIds` 可一次更新多則）；移除 Cloud 登入工具。

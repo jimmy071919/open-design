@@ -299,7 +299,6 @@ interface ByokProviderPreset {
 // sign-in coachmark when the user has not authorized AMR yet).
 export type SettingsHighlight = 'amr' | null;
 
-const OPEN_DESIGN_RELEASES_URL = 'https://github.com/nexu-io/open-design/releases';
 
 type AboutUpdatePrimaryAction = 'check' | 'download' | 'install' | 'quit';
 type AboutUpdateTone = 'neutral' | 'success' | 'warning' | 'error';
@@ -2035,10 +2034,6 @@ export function SettingsDialog({
     applyAboutUpdaterResult,
     t,
   ]);
-
-  const handleOpenReleaseNotes = useCallback(() => {
-    void openExternalUrl(OPEN_DESIGN_RELEASES_URL);
-  }, []);
 
   // Manual updater/launcher cache clear — the disaster-recovery action for
   // stuck update state. The desktop owns the capability; this handler only
@@ -6100,15 +6095,6 @@ export function SettingsDialog({
                           {aboutUpdateActionBusy
                             ? t('common.loading')
                             : t(aboutUpdateControl.primaryLabelKey)}
-                        </button>
-                      ) : null}
-                      {aboutUpdateControl.showReleaseLink ? (
-                        <button
-                          type="button"
-                          className="settings-about-release-link"
-                          onClick={handleOpenReleaseNotes}
-                        >
-                          {t('settings.updateViewReleases')}
                         </button>
                       ) : null}
                     </div>
