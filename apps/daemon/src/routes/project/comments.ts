@@ -526,6 +526,18 @@ export function registerProjectCommentRoutes(app: Express, ctx: RegisterProjectC
 
   // ---- Preview comments ----------------------------------------------------
 
+  app.get('/api/projects/:id/comments', async (req, res) => {
+    if (!getProject(db, req.params.id)) return res.status(404).json({ error: 'project not found' });
+    const workspaceResolution = await resolveReadRequestWorkspaceContext(req, req.params.id);
+    if (!workspaceResolution.ok) return sendWorkspaceResolutionError(res, workspaceResolution);
+    const status = typeof req.query.status === 'string' && req.query.status !== 'all' ? req.query.status : null;
+    const filePath = typeof req.query.path === 'string' && req.query.path ? req.query.path : null;
+    const comments = listProjectPreviewComments(db, req.params.id)
+      .filter((comment: { status?: string; filePath?: string }) => !status || comment.status === status)
+      .filter((comment: { status?: string; filePath?: string }) => !filePath || comment.filePath === filePath);
+    res.json({ comments });
+  });
+
   app.get('/api/projects/:id/conversations/:cid/comments', async (req, res) => {
     const conv = getRoutableConversation(req.params.id, req.params.cid);
     if (!conv) {

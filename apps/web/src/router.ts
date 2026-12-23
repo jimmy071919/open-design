@@ -75,9 +75,9 @@ export type Route =
 
 export function parseRoute(pathname: string): Route {
   const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean);
-  if (parts.length === 0) return { kind: 'home', view: 'home' };
+  if (parts.length === 0) return { kind: 'home', view: 'drafts' };
   if (parts[0] === 'onboarding') {
-    return { kind: 'home', view: 'onboarding' };
+    return { kind: 'home', view: 'drafts' };
   }
   if (parts[0] === 'projects') {
     if (parts[1]) {
@@ -462,7 +462,10 @@ function commitNavigation(route: Route, opts: NavigationOptions = {}): void {
   });
 }
 
-export function navigate(route: Route, opts: NavigationOptions = {}): void {
+export function navigate(requested: Route, opts: NavigationOptions = {}): void {
+  const route: Route = requested.kind === 'home' && (requested.view === 'onboarding' || requested.view === 'home')
+    ? { kind: 'home', view: 'drafts' }
+    : requested;
   const source = getRouteSnapshot();
   const id = observeNavigation(() => route.kind !== 'project' && navigationPage(source) !== navigationPage(route)
     ? navigationTiming.beginPage(source, route) : null);

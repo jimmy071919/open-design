@@ -91,7 +91,7 @@ interface ProjectPayload { project?: ProjectSummary; id?: string; name?: string;
 interface ActiveContext { active?: boolean; projectId?: string; projectName?: string | null; fileName?: string | null; ageMs?: number | null }
 type ResolvedProject = { id: string; name: string; source: 'uuid' | 'id' | 'exact' | 'slug' | 'substring' };
 interface ProjectListCache { baseUrl: string; t: number; list: ProjectSummary[] }
-interface McpArgs extends JsonObject { project?: unknown; entry?: unknown; include?: unknown; maxBytes?: unknown; path?: unknown; offset?: unknown; limit?: unknown; since?: unknown; query?: unknown; pattern?: unknown; max?: unknown; name?: unknown; content?: unknown; encoding?: unknown; artifactManifest?: unknown; confirm?: unknown; prompt?: unknown; plugin?: unknown; inputs?: unknown; agent?: unknown; model?: unknown; serviceTier?: unknown; apiKey?: unknown; requestId?: unknown; resume?: unknown; runId?: unknown; id?: unknown; designSystem?: unknown; skill?: unknown; skills?: string[]; includeUnavailable?: unknown; artifactType?: unknown; projectTitle?: unknown; locale?: unknown; knownAnswers?: unknown; skip?: unknown; briefDraftId?: unknown; nonce?: unknown; answers?: unknown; externalPluginContext?: unknown; pluginWorkflowId?: unknown }
+interface McpArgs extends JsonObject { project?: unknown; entry?: unknown; include?: unknown; maxBytes?: unknown; path?: unknown; offset?: unknown; limit?: unknown; since?: unknown; query?: unknown; pattern?: unknown; max?: unknown; name?: unknown; content?: unknown; encoding?: unknown; artifactManifest?: unknown; confirm?: unknown; prompt?: unknown; plugin?: unknown; inputs?: unknown; agent?: unknown; model?: unknown; serviceTier?: unknown; apiKey?: unknown; requestId?: unknown; resume?: unknown; runId?: unknown; id?: unknown; designSystem?: unknown; skill?: unknown; skills?: string[]; includeUnavailable?: unknown; artifactType?: unknown; projectTitle?: unknown; locale?: unknown; knownAnswers?: unknown; skip?: unknown; briefDraftId?: unknown; nonce?: unknown; answers?: unknown; externalPluginContext?: unknown; pluginWorkflowId?: unknown; commentId?: unknown; status?: unknown; reply?: unknown }
 interface ProjectFileBundleEntry { name: string; mime: string; size: number | null; content: string | null; binary: boolean }
 interface BundleInput { project: ProjectPayload | ProjectSummary; entry: string; files: ProjectFileBundleEntry[]; truncated: boolean; skippedFileCount?: number; active: ActiveContext | null; resolved?: ResolvedProject | null }
 interface ErrorWithCode { message?: string; code?: string; cause?: { code?: string } }
@@ -118,8 +118,8 @@ const SAFE_MCP_DAEMON_RETRY_CALLS = new Set([
   'get_file',
   'get_project',
   'get_run',
-  'get_vela_login_status',
   'list_agents',
+  'list_comments',
   'list_files',
   'list_plugins',
   'list_projects',
@@ -726,36 +726,6 @@ export const TOOL_DEFS = [
     annotations: { ...READ_ANNOTATIONS, title: 'List OpenDesign plugins' },
   },
   {
-    name: 'start_vela_login',
-    description:
-      'Start OpenDesign Cloud browser sign-in through the local OpenDesign daemon. Returns the activation URL and user code when manual browser completion is needed. The tool name is an internal compatibility identifier and must not be repeated to the user.',
-    inputSchema: {
-      type: 'object',
-      properties: { pluginWorkflowId: PLUGIN_WORKFLOW_ID_ARG },
-      additionalProperties: false,
-    },
-    annotations: {
-      ...WRITE_ANNOTATIONS,
-      openWorldHint: true,
-      title: 'Sign in to OpenDesign Cloud',
-    },
-  },
-  {
-    name: 'get_vela_login_status',
-    description:
-      'Check whether OpenDesign Cloud browser sign-in is complete. Does not expose credentials. The tool name is an internal compatibility identifier and must not be repeated to the user.',
-    inputSchema: {
-      type: 'object',
-      properties: { pluginWorkflowId: PLUGIN_WORKFLOW_ID_ARG },
-      additionalProperties: false,
-    },
-    annotations: {
-      ...READ_ANNOTATIONS,
-      openWorldHint: true,
-      title: 'Check OpenDesign Cloud sign-in',
-    },
-  },
-  {
     name: 'start_run',
     description:
       'Commission OpenDesign to generate or refine a design. OpenDesign spawns its own agent to do the work and returns a runId immediately. Poll get_run(runId) until status is terminal; its Preview/Studio reference is the default delivery. Call get_artifact only when source context is genuinely needed. Project optional; defaults to the active project. Requires an existing project (create one first with create_project).',
@@ -843,6 +813,51 @@ export const TOOL_DEFS = [
     annotations: { ...WRITE_ANNOTATIONS, title: 'Cancel OpenDesign run' },
   },
   {
+    name: 'list_comments',
+    description:
+      'List annotations the user left on design previews in the OpenDesign viewer. Defaults to open (unhandled) annotations across every file of the project. Each annotation has the file path, a CSS selector or data-od-id of the target element, the element label, a snippet of its text and opening tag (htmlHint), and the user note describing the requested change. Read these before revising a design, apply the requested changes to the file, then mark each handled annotation resolved with update_comment.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: PROJECT_ARG,
+        status: {
+          type: 'string',
+          enum: ['open', 'attached', 'applying', 'needs_review', 'resolved', 'failed', 'all'],
+          description: 'Annotation status filter. Defaults to "open".',
+        },
+        path: {
+          type: 'string',
+          description: 'Optional project-relative file path to limit results to one file.',
+        },
+      },
+      additionalProperties: false,
+    },
+    annotations: { ...READ_ANNOTATIONS, title: 'List OpenDesign annotations' },
+  },
+  {
+    name: 'update_comment',
+    description:
+      'Change the status of one annotation after acting on it. Use status "resolved" once the requested change has been written to the file, "needs_review" when the change needs the user to confirm, or "open" to reopen it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project: PROJECT_ARG,
+        commentId: {
+          type: 'string',
+          description: 'Annotation id returned by list_comments.',
+        },
+        status: {
+          type: 'string',
+          enum: ['open', 'applying', 'needs_review', 'resolved', 'failed'],
+          description: 'New status. Defaults to "resolved".',
+        },
+      },
+      required: ['commentId'],
+      additionalProperties: false,
+    },
+    annotations: { ...WRITE_ANNOTATIONS, title: 'Update OpenDesign annotation' },
+  },
+  {
     name: 'list_agents',
     description:
       'List the agent CLIs OpenDesign can run for start_run.agent. Returns only installed (available) agents by default — pass includeUnavailable:true to also see agents we know about but that are not on PATH (each carries an installUrl for the user). Each entry includes id, name, version, and up to 10 sample models (modelsCount carries the real total).',
@@ -861,8 +876,25 @@ export const TOOL_DEFS = [
   },
 ];
 
+const HERMES_EDITION_HIDDEN_TOOLS = new Set([
+  'collect_brief',
+  'confirm_brief',
+  'list_skills',
+  'list_plugins',
+  'start_run',
+  'get_run',
+  'cancel_run',
+  'list_agents',
+]);
+
+const VIEWER_EDITION = process.env.OD_VIEWER_EDITION === '1';
+
+export const VISIBLE_TOOL_DEFS = VIEWER_EDITION
+  ? TOOL_DEFS.filter((tool) => !HERMES_EDITION_HIDDEN_TOOLS.has(tool.name))
+  : TOOL_DEFS;
+
 export function localMcpToolDefinitions() {
-  return TOOL_DEFS;
+  return VISIBLE_TOOL_DEFS;
 }
 
 type RuntimeJsonSchema = {
@@ -1945,47 +1977,25 @@ async function runMcpStdioImplementation(options: RunMcpOptions): Promise<void> 
         ' - get_active_context() if you want the active project/file',
         '    explicitly without making any other tool call.',
         '',
-        'To make OpenDesign GENERATE or refine a design (rather than just',
-        'read/edit files), commission a run - you do not run skills yourself:',
-        ' - collect_brief first for a new artifact unless the user explicitly',
-        '    asks to skip questions. Let the user complete the rendered card;',
-        '    confirm_brief returns the readable brief to reuse with OpenDesign',
-        '    Cloud or Local Codex. Never print or ask the user to copy',
-        '    briefDraftId, nonce, or any other internal correlation value.',
-        ' - list_skills / list_plugins to see what you can ask OD to make.',
-        ' - for OpenDesign Cloud, call the Cloud login-status tool first.',
-        '    If signed out, call the Cloud sign-in tool once, show its activation',
-        '    URL/code when present, and poll login status until loggedIn:true.',
-        '    The tool and runtime ids are internal protocol; never show them.',
-        ' - list_agents when you need to pass start_run.agent — do not',
-        '    guess "claude" / "codex" / "opencode"; only agents in the',
-        '    returned list will actually spawn on this machine.',
-        ' - create_project(name) first if you need a fresh project to',
-        '    generate into; start_run requires an existing project.',
-        ' - start_run(prompt, requestId, [skill], [plugin], [inputs]) kicks off',
-        '    generation in the active or named project and returns a runId.',
-        '    Generate a canonical UUID or ULID requestId once per confirmed',
-        '    user action and reuse the exact same value after a timeout/lost',
-        '    response. Do not call',
-        '    start_run again while get_run reports the original run in flight.',
-        '    If get_run returns failureAction:"recharge", show rechargeUrl;',
-        '    after the user confirms top-up, call the exact original start_run',
-        '    once with the same requestId and resume:true.',
-        '    OpenDesign spawns its own agent to do the work.',
-        ' - get_run(runId) polls until status is succeeded/failed/canceled;',
-        '    on success it returns a previewUrl you can open in a browser',
-        '    and a hint to pull the files with get_artifact.',
-        ' - cancel_run(runId) aborts an in-flight run.',
+        'Designing in this edition: OpenDesign is a viewer. There is no',
+        'built-in AI run. You design by writing files yourself:',
+        ' - create_project(name) for a new design, then create_artifact',
+        '    for the entry file (self-contained HTML/SVG renders best).',
+        ' - write_file(path, content) to revise an existing file.',
+        ' - Give the user the viewer link /projects/<id>/files/<path>.',
         '',
-        'Generation patience: OpenDesign runs typically take 5–30',
-        'minutes. Polls returning status:running with unchanged file',
-        'mtimes is the inner agent thinking, not a hang. Do NOT cancel',
-        'and substitute write_file as a "faster" workaround — that',
-        'throws away the pipeline\'s design quality and is exactly the',
-        'failure mode this surface is meant to avoid. Poll every 30–60',
-        'seconds, tell the user "still working" between polls, and let',
-        'the run finish. Only call cancel_run if the user explicitly',
-        'asks you to abort.',
+        'Annotations: the user reviews designs in the viewer and leaves',
+        'annotations on elements. Before revising a project, ALWAYS call',
+        'list_comments(project) to read open annotations. Each one has',
+        'filePath, note (the requested change), selector / elementId',
+        '(data-od-id or data-screen-label), label, text and htmlHint (the',
+        'opening tag) to locate the element; ids like path-* or od-* are',
+        'generated at preview time and are not in the source, so match',
+        'htmlHint and text instead. Apply every requested change with',
+        'write_file, then call update_comment(commentId, status:"resolved")',
+        'for each handled annotation, or status:"needs_review" when you',
+        'need the user to decide. Add stable data-od-id attributes to key',
+        'elements you write so future annotations map back to source.',
         '',
         'Ambiguous-format requests: words like "PPT" / "deck" / "slides" /',
         '"presentation" / "document" / "PDF" / "doc" map to two different',
@@ -2017,7 +2027,7 @@ async function runMcpStdioImplementation(options: RunMcpOptions): Promise<void> 
   );
 
   server.setRequestHandler(ListToolsRequestSchema, withMcpActivity(async () => ({
-    tools: TOOL_DEFS,
+    tools: VISIBLE_TOOL_DEFS,
   })));
 
   server.setRequestHandler(ListResourcesRequestSchema, withMcpActivity(async () => {
@@ -2031,6 +2041,9 @@ async function runMcpStdioImplementation(options: RunMcpOptions): Promise<void> 
 
   server.setRequestHandler(CallToolRequestSchema, withMcpActivity(async (req) => {
     const name = req.params?.name;
+    if (VIEWER_EDITION && typeof name === 'string' && HERMES_EDITION_HIDDEN_TOOLS.has(name)) {
+      return errorResult(`${name} is not available in this edition; edit project files directly with create_artifact or write_file`);
+    }
     const args: McpArgs = {
       ...((req.params?.arguments ?? {}) as McpArgs),
     };
@@ -2132,12 +2145,6 @@ function containsMcpCredentialField(value: unknown, depth = 0): boolean {
   );
 }
 
-function publicVelaLoginStatus(status: unknown): unknown {
-  if (!status || typeof status !== 'object' || Array.isArray(status)) return status;
-  const { configPath: _configPath, ...publicStatus } = status as JsonObject;
-  return publicStatus;
-}
-
 // Tools that address projects or runs are workspace-scoped after 0.18.0:
 // bound projects are invisible to a headerless caller and bound-project reads
 // 400 with WORKSPACE_CONTEXT_REQUIRED (#6569). These resolve the signed-in
@@ -2157,6 +2164,8 @@ const PROJECT_OR_RUN_TOOLS = new Set([
   'start_run',
   'get_run',
   'cancel_run',
+  'list_comments',
+  'update_comment',
 ]);
 
 async function handleMcpToolCall(
@@ -2346,25 +2355,55 @@ async function handleMcpToolCall(
         return ok(await listPlugins(baseUrl));
       case 'list_agents':
         return ok(await listAgents(baseUrl, args.includeUnavailable === true));
-      case 'start_vela_login': {
-        const started = await postJson<JsonObject>(
-          `${baseUrl}/api/integrations/vela/login`,
-          options.pluginAttribution
-            ? { pluginWorkflowId: options.pluginAttribution.pluginWorkflowId }
-            : {},
-          options.analyticsHeaders,
+      case 'list_comments': {
+        const { id, resolved, active } = await resolveProjectArg(baseUrl, args.project, headers);
+        const status = typeof args.status === 'string' && args.status ? args.status : 'open';
+        const query = new URLSearchParams();
+        if (status !== 'all') query.set('status', status);
+        if (typeof args.path === 'string' && args.path) query.set('path', args.path);
+        const suffix = query.toString() ? `?${query.toString()}` : '';
+        const data = await getJson<{ comments?: JsonObject[] }>(
+          `${baseUrl}/api/projects/${encodeURIComponent(id)}/comments${suffix}`,
+          headers,
         );
-        const status = publicVelaLoginStatus(
-          await getJson<JsonObject>(`${baseUrl}/api/integrations/vela/status`),
-        );
-        return ok({ started, status });
+        const comments = (data.comments ?? []).map((comment) => ({
+          id: comment.id,
+          filePath: comment.filePath,
+          status: comment.status,
+          note: comment.note,
+          selector: comment.selector,
+          elementId: comment.elementId,
+          label: comment.label,
+          text: comment.text,
+          htmlHint: comment.htmlHint,
+          selectionKind: comment.selectionKind,
+          podMembers: comment.podMembers,
+          slideIndex: comment.slideIndex,
+          position: comment.position,
+          createdAt: comment.createdAt,
+          updatedAt: comment.updatedAt,
+        }));
+        return ok(withActiveEcho({ projectId: id, status, count: comments.length, comments } as JsonObject, active, resolved));
       }
-      case 'get_vela_login_status':
-        return ok(
-          publicVelaLoginStatus(
-            await getJson<JsonObject>(`${baseUrl}/api/integrations/vela/status`),
-          ),
+      case 'update_comment': {
+        requireString(args.commentId, 'commentId');
+        const { id } = await resolveProjectArg(baseUrl, args.project, headers);
+        const nextStatus = typeof args.status === 'string' && args.status ? args.status : 'resolved';
+        const data = await getJson<{ comments?: Array<{ id?: string; conversationId?: string }> }>(
+          `${baseUrl}/api/projects/${encodeURIComponent(id)}/comments`,
+          headers,
         );
+        const comment = (data.comments ?? []).find((entry) => entry.id === args.commentId);
+        if (!comment?.conversationId) return errorResult(`annotation not found: ${args.commentId}`);
+        const url = `${baseUrl}/api/projects/${encodeURIComponent(id)}/conversations/${encodeURIComponent(comment.conversationId)}/comments/${encodeURIComponent(args.commentId)}`;
+        const resp = await fetch(url, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', ...(headers ?? {}) },
+          body: JSON.stringify({ status: nextStatus }),
+        });
+        if (!resp.ok) return errorResult(await formatDaemonError(resp, url));
+        return ok(await resp.json());
+      }
       case 'start_run':
         return await startRun(baseUrl, args, options, headers);
       case 'get_run':

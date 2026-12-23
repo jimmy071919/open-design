@@ -1106,6 +1106,14 @@ export function registerVelaRoutes(app: Express, deps: RegisterVelaRoutesDeps): 
     },
   };
   const { readAppConfig } = deps.appConfig;
+  if (env.OD_VIEWER_EDITION === '1') {
+    app.use(
+      /^\/api\/(?:integrations\/vela\/(?:login|logout|wallet|analytics-entry|analytics-profile|message-center-public)|amr\/(?:web-intent|models))(?:\/|$)/,
+      (_req, res) => {
+        res.status(404).json({ error: 'cloud_account_disabled' });
+      },
+    );
+  }
   app.post('/api/amr/web-intent', async (req, res) => {
     try {
       const config = await readAppConfig(RUNTIME_DATA_DIR);

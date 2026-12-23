@@ -644,6 +644,10 @@ function inactiveViewProps(active: boolean) {
   };
 }
 
+function viewerEntryView(view: EntryViewKind): EntryViewKind {
+  return view === 'home' || view === 'onboarding' ? 'drafts' : view;
+}
+
 export function EntryShell({
   skills,
   designTemplates,
@@ -713,7 +717,7 @@ export function EntryShell({
   // to /design-systems lands on that section. We derive the active
   // view from the route rather than keeping it in component state.
   const route = useRoute();
-  const view: EntryViewKind = route.kind === 'home' ? route.view : 'home';
+  const view = viewerEntryView(route.kind === 'home' ? route.view : 'home');
   const [inviteSignInRequest, setInviteSignInRequest] = useState<'start' | 'waiting' | null>(null);
   useEffect(() => {
     // Returning to Local/BYOK without signing in abandons this invitation.
@@ -743,15 +747,6 @@ export function EntryShell({
       usesOpenDesignCloud
       && requiresAmrReauthentication(amrSessionState, workspaceContextState.failure)
     );
-  useEffect(() => {
-    // The entry shell is an authenticated surface. Both an explicit signed-out
-    // status and a definitive credential rejection return to the existing
-    // Cloud identity gate. Passive reauthentication preserves the saved model
-    // source and Home's locally persisted, not-yet-sent draft.
-    const selectedCloudIdentityRejected = usesOpenDesignCloud && amrLoggedIn === false;
-    if ((!selectedCloudIdentityRejected && !amrAuthRequired) || view === 'onboarding') return;
-    navigate({ kind: 'home', view: 'onboarding' }, { replace: true });
-  }, [amrAuthRequired, amrLoggedIn, usesOpenDesignCloud, view]);
   let accountFooterNotice: ReactNode = null;
   if (accountFooterState === 'syncing') {
     accountFooterNotice = <RailAccountSyncTip />;
@@ -2045,7 +2040,7 @@ export function EntryShell({
     identityReady: !workspaceContextState.loading && !workspaceContextState.identityChangePending && !workspaceContextState.failure,
     identityUnavailable: Boolean(workspaceContextState.failure && !workspaceContextState.loading && !workspaceContextState.identityChangePending),
     onRetryIdentity: () => notifyWorkspaceContextRefresh(),
-    allowHost: view !== 'onboarding' || (config.mode === 'daemon' && config.agentId === 'amr') || unconfiguredFirstRunCloud,
+    allowHost: false,
     onExit: (count, context, completion) => {
       if (!amrAccountId) return;
       if (unconfiguredFirstRunCloud) {
@@ -2194,7 +2189,7 @@ export function EntryShell({
           }}
           onOpenSearch={() => setProjectSearchOpen(true)}
           open={railOpen}
-          inviteSlot={<HomeInviteTrigger signedOut={amrLoggedIn === false} context={railWorkspaceContext} />}
+          inviteSlot={null}
           topRightSlot={<>
             {topRightCampaignAudience || (homeCampaignHostsVisible && amrLoggedIn === true) ? (
             <>
@@ -2280,21 +2275,6 @@ export function EntryShell({
               view === 'home' ? '' : 'entry-main__inner--wide',
             ].filter(Boolean).join(' ')}
           >
-            <div className="entry-main__view-home" data-testid="entry-view-home" data-active={view === 'home' ? 'true' : 'false'} {...inactiveViewProps(view === 'home')}>
-              <HomeView
-                {...homeViewProps}
-                isActive={view === 'home'}
-                referralNotice={<ReferralNotice accountId={amrLoggedIn === true ? amrAccountId : null} profile={amrRegistrationStatus?.profile?.trim() || amrProfile} consoleOrigin={amrRegistrationStatus?.consoleOrigin} active={view === 'home'} context={homeFundingContext} billing={workspaceBillingResponse} />}
-                inviteSurface={<HomeInviteSurface signedOut={amrLoggedIn === false} identityReady={!workspaceContextState.loading && !workspaceContextState.identityChangePending && !workspaceContextState.failure} accountId={amrLoggedIn === true ? amrAccountId : null} context={railWorkspaceContext} active={view === 'home'} onSignInRequested={() => { setInviteSignInRequest('start'); navigate({ kind: 'home', view: 'onboarding' }); }} openAfterSignIn={inviteSignInRequest === 'waiting'} onSignInInviteConsumed={() => setInviteSignInRequest(null)} />}
-                /* Home is the one composer in the shell and consumes the page
-                   handoff. The community view used to dock a second HomeView
-                   (`variant="dock"`) with a handoff of its own; that mount
-                   was taken out (OPEND-2793) until phase three gives it a
-                   template-bound shape. */
-                promptHandoff={homePromptHandoff}
-                executionSwitcher={view === 'home' ? homeExecutionSwitcher : undefined}
-              />
-            </div>
             <div data-testid="entry-view-projects" data-active={view === 'projects' ? 'true' : 'false'} {...inactiveViewProps(view === 'projects')}>
               {projectsLoading || skillsLoading || designSystemsLoading ? (
                 <CenteredLoader label={t('common.loading')} />

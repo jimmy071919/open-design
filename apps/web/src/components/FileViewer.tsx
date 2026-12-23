@@ -15800,7 +15800,7 @@ function HtmlViewer({
   // guards the actual export/publish handlers.
   // Preview memory policy does not determine publication eligibility. The share
   // plan and POST validate the original file, never the routing-only preview.
-  const rawCanShare = isShareableArtifact;
+  const rawCanShare: boolean = false;
   const shareGuideAppUserId = useShareGuideAppUserId();
   const projectShareHistoryState = useProjectShareHistoryState(projectId, workspaceContext, JSON.stringify([file.name, publishedFileSlug, publishedFileUrl]));
   const projectShareHistory = projectShareHistoryState.history;
@@ -17071,7 +17071,7 @@ function HtmlViewer({
       queueOnSend={commentQueueOnSend}
       sendDisabled={commentSendDisabled || viewerOnly}
       sendDisabledReason={viewerOnly ? viewerOnlyDisabledTitle : undefined}
-      allowSendToChat={!viewerOnly}
+      allowSendToChat={false}
       t={t}
       scale={overlayPreviewScale}
       offset={
@@ -17236,7 +17236,7 @@ function HtmlViewer({
       queueOnSend={commentQueueOnSend}
       sendDisabled={commentSendDisabled || viewerOnly}
       sendDisabledReason={viewerOnly ? viewerOnlyDisabledTitle : undefined}
-      allowSendToChat={!viewerOnly}
+      allowSendToChat={false}
       renderCreateForm={!commentPortalHost}
       t={t}
       composer={null}
@@ -17433,21 +17433,6 @@ function HtmlViewer({
         <div className="viewer-toolbar-actions">
           {showPreviewToolbarControls ? (
             <div className="viewer-toolbar-inline-actions">
-              {mode === 'preview' ? (
-                <button
-                  type="button"
-                  className="viewer-action viewer-action-icon od-tooltip"
-                  data-testid="edit-screenshot-to-chat-button"
-                  data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.editScreenshotToChat')}
-                  data-tooltip-placement="bottom"
-                  title={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.editScreenshotToChat')}
-                  aria-label={t('fileViewer.editScreenshotToChat')}
-                  disabled={viewerOnly}
-                  onClick={() => void handleScreenshotToChat()}
-                >
-                  <RemixIcon name="camera-line" size={15} />
-                </button>
-              ) : null}
               <div className="artifact-tool-menu-anchor">
                 <button
                   type="button"
@@ -17463,20 +17448,6 @@ function HtmlViewer({
                   <RemixIcon name="chat-new-line" size={15} />
                 </button>
               </div>
-              <button
-                className={`viewer-action viewer-action-icon od-tooltip${drawOverlayOpen ? ' active' : ''}`}
-                type="button"
-                data-testid="draw-overlay-toggle"
-                data-tooltip={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.mark')}
-                data-tooltip-placement="bottom"
-                disabled={viewerOnly}
-                title={viewerOnly ? viewerOnlyDisabledTitle : t('fileViewer.mark')}
-                aria-label={t('fileViewer.mark')}
-                aria-pressed={drawOverlayOpen}
-                onClick={activateDrawTool}
-              >
-                <RemixIcon name="mark-pen-line" size={15} />
-              </button>
               <span className="viewer-toolbar-tool-divider" aria-hidden />
               <button
                 className={`viewer-action viewer-action-icon od-tooltip${manualEditMode ? ' active' : ''}`}
@@ -17655,18 +17626,6 @@ function HtmlViewer({
                     </button>
                     <button
                       type="button"
-                      className={`viewer-toolbar-more-item${drawOverlayOpen ? ' active' : ''}`}
-                      role="menuitem"
-                      onClick={() => {
-                        activateDrawTool();
-                        setToolbarMoreOpen(false);
-                      }}
-                    >
-                      <RemixIcon name="mark-pen-line" size={15} />
-                      <span>{t('fileViewer.mark')}</span>
-                    </button>
-                    <button
-                      type="button"
                       className={`viewer-toolbar-more-item${manualEditMode ? ' active' : ''}`}
                       role="menuitem"
                       disabled={viewerOnly || (!manualEditMode && !manualEditEntryAllowed)}
@@ -17836,53 +17795,6 @@ function HtmlViewer({
                     <span>{t('fileViewer.unifiedExportTab')}</span>
                   </button>
                 ) : null}
-                  <button
-                    type="button"
-                    className={`chrome-action chrome-action-secondary chrome-action-with-label chrome-action-text-only chrome-action-unified ${shareEntryStyles.toolbar}`}
-                    aria-haspopup="menu"
-                    aria-expanded={deployMenuOpen && unifiedActionTab === 'share'}
-                    data-artifact-anchor={toolbarMenuAnchorId}
-                    aria-label={shareMenuLabel}
-                    disabled={viewerOnly || !rawCanShare}
-                    title={viewerOnly ? viewerOnlyDisabledTitle : !rawCanShare || streaming ? shareUnavailableHint : undefined}
-                    onClick={openShareMenu}
-                  >
-                    {/* Owner C0: share the artifact card's forward-arrow glyph. */}
-                    <RemixIcon name="share-forward-line" size={15} />
-                    <span>{shareMenuLabel}</span>
-                  </button>
-                  {afterExportGuide.noticeId !== null ? (
-                    <AfterExportShareGuide
-                      key={afterExportGuide.noticeId}
-                      labels={{
-                        title: t('fileViewer.shareGuide.title'),
-                        description: t('fileViewer.shareGuide.description'),
-                        openShare: t('fileViewer.shareGuide.tryShare'),
-                        neverShow: t('fileViewer.shareGuide.neverShowAgain'),
-                        close: t('fileViewer.shareGuide.close'),
-                        saveFailed: t('fileViewer.shareGuide.preferenceSaveFailed'),
-                      }}
-                      onObserve={event => observeAnalytics(() => {
-                        const identity = {
-                          page_name: 'artifact' as const,
-                          area: 'share_guide' as const,
-                          project_id: projectId,
-                          project_kind: projectKind,
-                          artifact_id: anonymizeArtifactId({ projectId, fileName: file.name }),
-                        };
-                        if (event === 'view') trackShareGuideSurfaceView(analytics.track, identity);
-                        else trackShareGuideClick(analytics.track, { ...identity, element: event });
-                      })}
-                      onDismiss={afterExportGuide.dismiss}
-                      onNeverShow={afterExportGuide.neverShow}
-                      onOpenShare={() => {
-                        setMenuAnchorId(null);
-                        setMenuOrigin('toolbar');
-                        setUnifiedActionTab('share');
-                        setDeployMenuOpen(true);
-                      }}
-                    />
-                  ) : null}
                 {deployMenuOpen && (rawCanShare || rawCanDownload) ? (
                   /*
                     * **同一块菜单,只是可能换个地方开。**

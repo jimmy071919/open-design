@@ -1348,7 +1348,7 @@ export function EntryTopRightCluster({
   // billing card under it); what it SAYS follows the zero-balance ruling
   // above — a subscriber at $0.00 keeps the plan wordmark and drops the
   // number, so the card stays reachable without a permanent zero next to it.
-  const showCreditsPill = Boolean(context || billing || balanceLabel);
+  const showCreditsPill = false;
 
   function trackAccountAction(element: AccountMenuClickProps['element']) {
     trackAccountMenuClick(analytics.track, {
@@ -1376,7 +1376,7 @@ export function EntryTopRightCluster({
   // relocated: the menu has no second home. The rocket alone also falls back
   // to the top-right home while a narrow window has auto-collapsed the rail:
   // an update reminder parked in a hidden column is no reminder.
-  const accountInRail = Boolean(context && accountHost);
+  const accountInRail = false;
   const updaterInRail = accountInRail && !railAutoCollapsed;
   const clusterVisible = Boolean(leadingSlot || inviteSlot || context || updaterControlVisible);
   const updaterHostVisible = !updaterInRail && Boolean(context || updaterControlVisible);
@@ -2016,11 +2016,6 @@ export function EntryNavRail({
   // but renders down here. State, not a ref: the cluster has to re-render once
   // the node exists or the portal would have nowhere to land on first paint.
   const [accountHost, setAccountHost] = useState<HTMLDivElement | null>(null);
-  const communityLabel = t('pluginsHome.title');
-  // #5517 renamed the rail's first item from 最近 (Recents) to 首页 (Home) —
-  // the key keeps its historical name, the VALUE now reads Home in every
-  // locale (polish round 2, ref 1db2d00c2).
-  const homeLabel = t('entry.navRecents');
   const isHome = view === 'home';
 
   const isTeam = Boolean(context) && context!.workspaceType === 'team';
@@ -2454,24 +2449,6 @@ export function EntryNavRail({
             row above (WorkspaceTabsBar's `.workspace-tabs-rail-actions`), and
             reach EntryShell through window events (entryRailBridge). The rail
             column starts at the workspace switcher. */}
-        <NavButton
-          active={isHome}
-          ariaLabel={homeLabel}
-          label={homeLabel}
-          onClick={() => selectView('home')}
-          testId="entry-nav-home"
-        >
-          <Icon name="home" size={16} />
-        </NavButton>
-        <NavButton
-          active={view === 'community'}
-          ariaLabel={communityLabel}
-          label={communityLabel}
-          onClick={() => selectView('community')}
-          testId="entry-nav-community"
-        >
-          <Icon name="globe" size={16} />
-        </NavButton>
 
         {context ? (
           <div className="entry-nav-rail__team-section">
@@ -2497,15 +2474,6 @@ export function EntryNavRail({
               testId="entry-nav-design-systems"
             >
               <Icon name="palette" size={16} />
-            </NavButton>
-            <NavButton
-              active={view === 'plugins'}
-              ariaLabel={t('entry.navPlugins')}
-              label={t('entry.navPlugins')}
-              onClick={() => selectView('plugins')}
-              testId="entry-nav-plugins"
-            >
-              <Icon name="puzzle" size={16} />
             </NavButton>
             {/* 设置 is a rail destination on BOTH branches (product: 设置的按钮
                 在插件下边). Signed-in used to keep it only in the account hover
@@ -2579,15 +2547,6 @@ export function EntryNavRail({
               testId="entry-nav-design-systems"
             >
               <Icon name="palette" size={16} />
-            </NavButton>
-            <NavButton
-              active={view === 'plugins'}
-              ariaLabel={t('entry.navPlugins')}
-              label={t('entry.navPlugins')}
-              onClick={() => selectView('plugins')}
-              testId="entry-nav-plugins"
-            >
-              <Icon name="puzzle" size={16} />
             </NavButton>
             {/* recvq4hGF7BJkI removed this entry while the rail footer still
                 carried EntryShell's `entry-settings-chip` for the signed-out
