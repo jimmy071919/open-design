@@ -837,7 +837,7 @@ export const TOOL_DEFS = [
   {
     name: 'update_comment',
     description:
-      'Change the status of one annotation after acting on it. Use status "resolved" once the requested change has been written to the file, "needs_review" when the change needs the user to confirm, or "open" to reopen it.',
+      'Change the status of annotations after acting on them. Pass commentId for one annotation or commentIds to update several at once. Use status "resolved" once the requested change has been written to the file, "needs_review" when the change needs the user to confirm, or "open" to reopen it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -846,13 +846,17 @@ export const TOOL_DEFS = [
           type: 'string',
           description: 'Annotation id returned by list_comments.',
         },
+        commentIds: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Several annotation ids returned by list_comments, all set to the same status.',
+        },
         status: {
           type: 'string',
           enum: ['open', 'applying', 'needs_review', 'resolved', 'failed'],
           description: 'New status. Defaults to "resolved".',
         },
       },
-      required: ['commentId'],
       additionalProperties: false,
     },
     annotations: { ...WRITE_ANNOTATIONS, title: 'Update OpenDesign annotation' },
@@ -1935,7 +1939,7 @@ async function runMcpStdioImplementation(options: RunMcpOptions): Promise<void> 
   const server = new Server(
     { name: SERVER_NAME, version: SERVER_VERSION },
     {
-      capabilities: { tools: {}, resources: {} },
+      capabilities: { tools: { listChanged: true }, resources: {} },
       instructions: [
         MCP_SERVER_INSTRUCTIONS,
         '',
@@ -1992,8 +1996,8 @@ async function runMcpStdioImplementation(options: RunMcpOptions): Promise<void> 
         'opening tag) to locate the element; ids like path-* or od-* are',
         'generated at preview time and are not in the source, so match',
         'htmlHint and text instead. Apply every requested change with',
-        'write_file, then call update_comment(commentId, status:"resolved")',
-        'for each handled annotation, or status:"needs_review" when you',
+        'write_file, then call update_comment(commentIds:[...], status:"resolved")',
+        'for the handled annotations, or status:"needs_review" when you',
         'need the user to decide. Add stable data-od-id attributes to key',
         'elements you write so future annotations map back to source.',
         '',
@@ -2025,6 +2029,10 @@ async function runMcpStdioImplementation(options: RunMcpOptions): Promise<void> 
       ].join('\n'),
     },
   );
+
+  server.oninitialized = () => {
+    void server.sendToolListChanged().catch(() => undefined);
+  };
 
   server.setRequestHandler(ListToolsRequestSchema, withMcpActivity(async () => ({
     tools: VISIBLE_TOOL_DEFS,
@@ -2386,23 +2394,43 @@ async function handleMcpToolCall(
         return ok(withActiveEcho({ projectId: id, status, count: comments.length, comments } as JsonObject, active, resolved));
       }
       case 'update_comment': {
-        requireString(args.commentId, 'commentId');
+        const commentIds = [
+          ...(typeof args.commentId === 'string' && args.commentId ? [args.commentId] : []),
+          ...(Array.isArray(args.commentIds)
+            ? args.commentIds.filter((value): value is string => typeof value === 'string' && value.length > 0)
+            : []),
+        ];
+        if (commentIds.length === 0) return errorResult('commentId or commentIds is required');
         const { id } = await resolveProjectArg(baseUrl, args.project, headers);
         const nextStatus = typeof args.status === 'string' && args.status ? args.status : 'resolved';
         const data = await getJson<{ comments?: Array<{ id?: string; conversationId?: string }> }>(
           `${baseUrl}/api/projects/${encodeURIComponent(id)}/comments`,
           headers,
         );
-        const comment = (data.comments ?? []).find((entry) => entry.id === args.commentId);
-        if (!comment?.conversationId) return errorResult(`annotation not found: ${args.commentId}`);
-        const url = `${baseUrl}/api/projects/${encodeURIComponent(id)}/conversations/${encodeURIComponent(comment.conversationId)}/comments/${encodeURIComponent(args.commentId)}`;
-        const resp = await fetch(url, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json', ...(headers ?? {}) },
-          body: JSON.stringify({ status: nextStatus }),
-        });
-        if (!resp.ok) return errorResult(await formatDaemonError(resp, url));
-        return ok(await resp.json());
+        const updated: JsonObject[] = [];
+        const failed: JsonObject[] = [];
+        for (const commentId of [...new Set(commentIds)]) {
+          const comment = (data.comments ?? []).find((entry) => entry.id === commentId);
+          if (!comment?.conversationId) {
+            failed.push({ commentId, error: 'annotation not found' });
+            continue;
+          }
+          const url = `${baseUrl}/api/projects/${encodeURIComponent(id)}/conversations/${encodeURIComponent(comment.conversationId)}/comments/${encodeURIComponent(commentId)}`;
+          const resp = await fetch(url, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', ...(headers ?? {}) },
+            body: JSON.stringify({ status: nextStatus }),
+          });
+          if (!resp.ok) {
+            failed.push({ commentId, error: await formatDaemonError(resp, url) });
+            continue;
+          }
+          const body = (await resp.json()) as JsonObject;
+          updated.push({ commentId, status: nextStatus, comment: body.comment ?? null } as JsonObject);
+          if (commentIds.length === 1) return ok(body);
+        }
+        if (updated.length === 0) return errorResult(failed.map((entry) => `${entry.commentId}: ${entry.error}`).join('; '));
+        return ok({ projectId: id, status: nextStatus, updated, failed } as JsonObject);
       }
       case 'start_run':
         return await startRun(baseUrl, args, options, headers);

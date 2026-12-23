@@ -130,4 +130,34 @@ describe('MCP annotation tools', () => {
     expect(result.isError).toBe(true);
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
   });
+
+  it('updates several annotations in one call', async () => {
+    const base = nextBaseUrl();
+    const second = { ...annotation, id: 'cmt_2' };
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/api/projects')) {
+        return new Response(JSON.stringify({ projects: [{ id: 'project-1', name: 'Demo' }] }), { status: 200 });
+      }
+      if (init?.method === 'PATCH') {
+        return new Response(JSON.stringify({ comment: { status: 'resolved' } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ comments: [annotation, second] }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', withDirectory(fetchMock));
+
+    const result = await handleMcpToolCall(base, 'update_comment', {
+      project: 'project-1',
+      commentIds: ['cmt_1', 'cmt_2', 'missing'],
+    });
+
+    expect(result.isError).toBeUndefined();
+    const patchUrls = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([url]) => url);
+    expect(patchUrls).toEqual([
+      `${base}/api/projects/project-1/conversations/conv-1/comments/cmt_1`,
+      `${base}/api/projects/project-1/conversations/conv-1/comments/cmt_2`,
+    ]);
+    const payload = JSON.parse(firstText(result));
+    expect(payload.updated.map((entry: { commentId: string }) => entry.commentId)).toEqual(['cmt_1', 'cmt_2']);
+    expect(payload.failed).toEqual([{ commentId: 'missing', error: 'annotation not found' }]);
+  });
 });

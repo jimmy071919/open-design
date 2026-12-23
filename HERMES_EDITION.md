@@ -9,7 +9,8 @@
 - 移除檔案檢視器的分享、截圖送入對話與「標記」繪圖工具；保留「註釋」標注。
 - 首頁改為專案列表。
 - 新增 `GET /api/projects/:id/comments?status=&path=`，跨對話列出專案標注。
-- MCP 新增 `list_comments`、`update_comment`；移除 Cloud 登入工具。
+- MCP 新增 `list_comments`、`update_comment`（`commentIds` 可一次更新多則）；移除 Cloud 登入工具。
+- MCP 宣告 `tools.listChanged`，初始化後送出 `tools/list_changed`，客戶端重新連線時會刷新工具清單。
 - `OD_VIEWER_EDITION=1` 時，daemon 封鎖 Cloud 登入相關 API、隱藏 AMR 執行環境，MCP 隱藏內建 AI run 與 brief 工具。
 
 ## 建置
